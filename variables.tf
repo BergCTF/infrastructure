@@ -56,7 +56,7 @@ variable "git_credentials" {
     infra_deploy_key     = optional(string)
     challenge_deploy_key = optional(string)
   })
-  description = "Optional read-only Git SSH keys for Argo CD."
+  description = "Optional SSH private key overrides for Argo CD repositories. SSH URLs get generated Ed25519 keys when omitted."
   default     = {}
   nullable    = false
   sensitive   = true
@@ -101,7 +101,9 @@ variable "berg" {
     challenge_repo    = optional(string)
     pull_secret       = optional(string)
     admin_access_only = optional(bool, true)
-    redirect_uris     = optional(list(string), [])
+    # Authentik's allowed redirect URIs for the Berg OIDC provider. Keep the
+    # OIDC callback URL aligned with berg.oidc.redirectUris in chart values.
+    redirect_uris = optional(list(string), [])
     backups = optional(object({
       enabled    = optional(bool, false)
       access_key = optional(string)
@@ -117,6 +119,28 @@ variable "berg" {
   }
 }
 
+variable "berg_registry_username" {
+  type        = string
+  description = "Username for the private Berg image registry (ghcr.io)."
+  default     = null
+  nullable    = true
+}
+
+variable "berg_registry_password" {
+  type        = string
+  description = "Sensitive password or access token for the private Berg image registry (ghcr.io)."
+  default     = null
+  nullable    = true
+  sensitive   = true
+}
+
+variable "berg_registry_server" {
+  type        = string
+  description = "Registry server used to create the Berg image pull Secret."
+  default     = "ghcr.io"
+  nullable    = false
+}
+
 variable "harbor" {
   type = object({
     enabled    = optional(bool, false)
@@ -129,7 +153,7 @@ variable "harbor" {
 
 variable "authentik" {
   type = object({
-    enabled = optional(bool, false)
+    enabled = optional(bool, true)
     domain  = optional(string)
     branding = optional(object({
       title               = optional(string, "")
@@ -146,14 +170,16 @@ variable "authentik" {
     authentication = optional(object({
       # enable discord federated authentication
       discord = optional(object({
-        # discord is currently required
-        enabled = optional(bool, true)
+        enabled = optional(bool, false)
         # required for role mappings
         guild_id      = optional(string)
         client_id     = optional(string)
         client_secret = optional(string)
-        # arbitrary group -> discord role id mappings
+        # Authentik group name -> Discord role ID mappings. Mapping berg-admins
+        # grants the existing Authentik superuser group.
         role_mappings = optional(map(string), {})
+        # Discord roles that promote matching users to Authentik's internal type
+        internal_role_ids = optional(set(string), [])
       }), {})
       # enable password authentication
       password = optional(object({
@@ -168,10 +194,35 @@ variable "authentik" {
     }), {})
     # cloudflare turnstile captcha
     captcha = optional(object({
-      enabled = optional(bool, false)
+      # Defaults to password authentication being enabled; set false to disable the stage.
+      enabled = optional(bool)
     }), {})
   })
   default = {}
+
+  validation {
+    condition = alltrue([
+      for role_id in try(var.authentik.authentication.discord.internal_role_ids, []) :
+      can(regex("^[0-9]+$", role_id))
+    ])
+    error_message = "Discord internal role IDs must be numeric strings."
+  }
+}
+
+variable "authentik_captcha_public_key" {
+  type        = string
+  description = "Cloudflare Turnstile site key used by Authentik when CAPTCHA is enabled."
+  default     = null
+  nullable    = true
+  sensitive   = true
+}
+
+variable "authentik_captcha_private_key" {
+  type        = string
+  description = "Cloudflare Turnstile secret key used by Authentik when CAPTCHA is enabled."
+  default     = null
+  nullable    = true
+  sensitive   = true
 }
 
 variable "monitoring" {

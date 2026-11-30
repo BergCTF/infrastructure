@@ -24,15 +24,22 @@ challenges:
 berg:
   enabled: true
   anonymousAccess: false
+  # Registry allowlist for Berg handout images.
+  handoutRegistryAllowlist: []
   # chart version - defaults to Chart.AppVersion
   # version: 
   ctf:
     start: "2050-10-05T23:59:59+02:00"
     end: "2099-10-05T23:59:59+02:00"
+    teams: false
   oidc:
     enabled: true
+    # Overrides the default URLs Berg may redirect to after OIDC login.
+    redirectUris: []
   discordAuth:
     enabled: false
+    # Enable when using Discord guild role checks; requires berg.discord_bot_token in OpenTofu.
+    botTokenEnabled: false
     playerGuildId: "0"
     playerRoleId: "0"
     authorGuildId: "0"
@@ -82,6 +89,7 @@ observability:
       # region: 
       # endpoint
   tempo:
+    enabled: false
     s3:
       # bucketName: 
       # region: 
@@ -113,6 +121,12 @@ certManager:
                 #       key: api-token
 
 gateway:
+  # Number of Envoy proxy pods backing the Berg Gateway.
+  replicas: 1
+  # TLS Secret used by the Berg Gateway listeners and, when enabled, cert-manager.
+  tlsSecretName: berg-gateway-tls
+  # Additional TLS Secrets in the berg namespace for SNI on the main HTTPS listener.
+  additionalTlsSecrets: []
   hetzner:
     enabled: false
     # Optional. Defaults to gateway.<cluster domain>.

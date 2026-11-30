@@ -34,11 +34,13 @@ resource "authentik_provider_oauth2" "oidc_provider" {
 
   allowed_redirect_uris = [
     for uri in each.value.redirect_uris : {
-      matching_mode = "strict"
-      url           = uri
+      matching_mode     = "strict"
+      redirect_uri_type = "authorization"
+      url               = uri
     }
   ]
-  sub_mode = "user_uuid"
+  grant_types = ["authorization_code", "refresh_token"]
+  sub_mode    = "user_uuid"
   property_mappings = concat(
     [
       for name, mapping in try(each.value.extra_scope_mappings, {}) :

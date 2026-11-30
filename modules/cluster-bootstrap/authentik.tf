@@ -5,11 +5,13 @@ resource "kubernetes_secret_v1" "authentik_secret_key" {
     name      = "authentik-extra-secret"
     namespace = kubernetes_namespace_v1.infra_authentik.metadata[0].name
   }
-  data = {
-    "secret_key"     = random_password.authentik_secret_key.result
-    "email_username" = var.email_username
-    "email_password" = var.email_password
-  }
+  data = merge(
+    { "secret_key" = random_password.authentik_secret_key.result },
+    var.email_enabled ? {
+      "email_username" = var.email_username
+      "email_password" = var.email_password
+    } : {}
+  )
   type = "Opaque"
 }
 

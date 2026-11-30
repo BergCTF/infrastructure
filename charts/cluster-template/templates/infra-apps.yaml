@@ -18,7 +18,7 @@ spec:
   source:
     chart: infra-apps
     repoURL: https://charts.adfinis.com
-    targetRevision: 0.259.1
+    targetRevision: 0.286.0
     helm:
       valuesObject:
         fullnameOverride: app
@@ -26,6 +26,7 @@ spec:
           enabled: false
         certManager:
           enabled: {{ .Values.certManager.enabled }}
+          targetRevision: v1.21.3
           project: infra-cert-manager
           destination:
             server: https://kubernetes.default.svc
@@ -175,7 +176,7 @@ spec:
                 - name: Mimir
                   type: prometheus
                   access: proxy
-                  url: http://mimir-nginx.infra-monitoring.svc.cluster.local/prometheus
+                  url: http://mimir-gateway.infra-monitoring.svc.cluster.local/prometheus
                   # we set Mimir as default datasource
                   isDefault: true
                   jsonData:
@@ -305,7 +306,7 @@ spec:
                     memory: 3Gi
                 nameValidationScheme: Legacy
                 remoteWrite:
-                  - url: http://mimir-nginx.infra-monitoring.svc.cluster.local/api/v1/push
+                  - url: http://mimir-gateway.infra-monitoring.svc.cluster.local/api/v1/push
                     queueConfig:
                       # Retry upon receiving a 429 status code from Mimir
                       retryOnRateLimit: true

@@ -25,6 +25,16 @@ spec:
     helm:
       valuesObject:
         role: Stateless-Aggregator
+        service:
+          ports:
+            - name: otlp-grpc
+              port: 4317
+              targetPort: 4317
+              protocol: TCP
+            - name: otlp-http
+              port: 4318
+              targetPort: 4318
+              protocol: TCP
         podMonitor:
           enabled: true
         customConfig:
@@ -33,7 +43,10 @@ spec:
               type: opentelemetry
               grpc:
                 address: 0.0.0.0:4317
+              http:
+                address: 0.0.0.0:4318
           sinks:
+            {{- if .Values.observability.tempo.enabled }}
             tempo:
               type: opentelemetry
               inputs: [otlp.traces]
@@ -42,12 +55,17 @@ spec:
                   codec: otlp
                 type: http
                 uri: http://infra-tempo-ingester.infra-tracing:9095
+            {{- end }}
             loki:
               type: loki
               inputs: [otlp.logs]
+              encoding:
+                codec: json
               endpoint: http://loki-write.infra.logging:9095
+              labels:
+                service: berg
             prometheus:
               type: prometheus_remote_write
               inputs: [otlp.metrics]
-              endpoint: http://monitoring-prometheus.infra-monitoring:9090/
+              endpoint: http://monitoring-prometheus.infra-monitoring:9090/api/v1/write
 {{- end }}

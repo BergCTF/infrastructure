@@ -1,0 +1,25 @@
+{{- if .Values.berg.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kvm-device-plugin
+  namespace: infra-argocd
+  labels:
+    app.kubernetes.io/name: helm-infra-argocd
+    app.kubernetes.io/component: kvm-device-plugin
+    app.kubernetes.io/managed-by: helm-infra-argocd
+spec:
+  project: kvm
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: infra-cdi
+  source:
+    repoURL: {{ .Values.infra.repo }}
+    targetRevision: HEAD
+    path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "kvm") | quote }}
+  syncPolicy:
+    automated: {}
+    syncOptions:
+      - ServerSideApply=true
+{{- end }}

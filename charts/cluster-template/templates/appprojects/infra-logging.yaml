@@ -32,6 +32,7 @@ spec:
     - namespace: infra-logging
       server: https://kubernetes.default.svc
   sourceRepos:
+    - https://grafana-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
     - https://charts.adfinis.com
     - https://open-telemetry.github.io/opentelemetry-helm-charts

@@ -1,0 +1,30 @@
+{{- if .Values.berg.enabled }}
+---
+# CRDs for the controller bundled in Berg 6.5.0 (controller 1.1.4).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: berg-controller-crds
+  namespace: infra-argocd
+  labels:
+    app.kubernetes.io/name: helm-infra-argocd
+    app.kubernetes.io/component: berg-controller-crds
+    app.kubernetes.io/managed-by: helm-infra-argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: berg
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: berg
+  syncPolicy:
+    automated: {}
+    syncOptions:
+      - ServerSideApply=true
+  source:
+    repoURL: https://github.com/BergCTF/challenge-instance-controller.git
+    targetRevision: v1.1.4
+    path: crds
+    directory:
+      include: crd.yaml
+{{- end }}

@@ -12,7 +12,7 @@ metadata:
     app.kubernetes.io/component: berg-gateway-tls
     app.kubernetes.io/managed-by: argocd
 spec:
-  secretName: berg-gateway-tls
+  secretName: {{ .Values.gateway.tlsSecretName }}
   issuerRef:
     name: {{ .Values.certManager.defaultClusterIssuer }}
     kind: ClusterIssuer

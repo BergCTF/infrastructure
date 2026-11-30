@@ -7,19 +7,21 @@ directory should contain the rendered top-level Applications and the
 `appprojects/` subdirectory. Use the same infrastructure URL and path in
 the chart values so its child Applications can locate their manifests.
 
-Supply `dns_api_token` through your deployment environment for the default
-cert-manager DNS solver. Provision the cluster first:
+Create the Kubernetes cluster in a separate apply before managing Kubernetes
+resources. The Kubernetes and Helm providers use credentials produced by the
+cluster module, and the API server may not be accepting connections during the
+same apply that creates the cluster. Provision the cluster first:
 
 ```bash
-tofu plan -var-file ./envs/myenv.tfvars -target=module.berg-cluster.module.cluster
+tofu apply -var-file ./envs/myenv.tfvars -target=module.platform.module.cluster
 ```
 
-Once the Kubernetes API is reachable, run a normal plan and apply the reviewed
-changes. If Authentik is enabled, exclude its API configuration during this
-pass (`-exclude=module.berg-cluster.module.authentik`), since the service will
-come up through GitOps. OpenTofu creates the seed Secrets before the Argo CD
-Helm release. Argo CD then syncs the committed manifests, including cert-manager
-and the gateway Certificate.
+Wait until the Kubernetes API is reachable, then run a normal plan and apply
+the reviewed changes. If Authentik is enabled, exclude its API configuration
+during this pass (`-exclude=module.platform.module.authentik`), since the
+service will come up through GitOps. OpenTofu creates the seed Secrets before
+the Argo CD Helm release. Argo CD then syncs the committed manifests, including
+cert-manager and the gateway Certificate.
 
 Once Argo CD creates the Certificate, wait for TLS to be ready:
 

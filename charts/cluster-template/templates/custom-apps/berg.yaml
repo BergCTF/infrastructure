@@ -1,4 +1,10 @@
 {{- if .Values.berg.enabled }}
+{{- $bergDomain := .Values.domains.berg | default .Values.domains.cluster }}
+{{- $redirectUris := .Values.berg.oidc.redirectUris | default (list
+  (printf "https://%s/frontend/oidc-callback" $bergDomain)
+  (printf "https://%s/" $bergDomain)
+  (printf "https://%s/dev-0794d76d74c9d8b16229cb46c86bdc5e.html" $bergDomain)
+) }}
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -9,6 +15,8 @@ metadata:
     app.kubernetes.io/name: helm-infra-argocd
     app.kubernetes.io/component: berg
     app.kubernetes.io/managed-by: helm-infra-argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   project: berg
   syncPolicy:
@@ -16,13 +24,26 @@ spec:
     syncOptions:
       - ServerSideApply=true
   sources:
-    - repoURL: ghcr.io/norelect/charts
+    - repoURL: ghcr.io/bergctf/charts
       targetRevision: {{ .Values.berg.version | default .Chart.AppVersion }}
       helm:
         valuesObject:
+          controller:
+            enabled: {{ .Values.challengeInstanceController.enabled }}
+            hardened: {{ not .Values.challengeInstanceController.clusterWide }}
+            instanceClass:
+              gateway:
+                name: gw-berg
+                namespace: berg
+                httpListenerName: https-chall
+                tlsListenerName: tls-chall
+                domain: challs.{{ .Values.domains.berg | default .Values.domains.cluster }}
+              imagePull:
+                secretNames:
+                  - berg-pull-secret
           pages:
             {{- if .Values.berg.pages }}
-            {{ .Values.berg.pages }}
+            {{ .Values.berg.pages | toYaml | nindent 12 }}
             {{- else }}
             home:
               path: /
@@ -75,19 +96,25 @@ spec:
                   secretKeyRef:
                     name: berg-discord-client
                     key: clientId
+              {{- if .Values.berg.discordAuth.botTokenEnabled }}
               - name: "discord__botToken"
                 valueFrom:
                   secretKeyRef:
                     name: berg-discord-bot-token
                     key: token
               {{- end }}
+              {{- end }}
               - name: "AllowedHosts"
                 value: "{{ .Values.domains.berg | default .Values.domains.cluster }}"
             domain: {{ .Values.domains.berg | default .Values.domains.cluster }}
             pullSecretName: "berg-pull-secret"
+            {{- with .Values.berg.handoutRegistryAllowlist }}
+            handoutRegistryAllowlist: {{ . | toYaml | nindent 14 }}
+            {{- end }}
             postgresql:
               existingSecret:
                 name: "database-berg-cluster-app"
+            {{ if .Values.berg.oidc.enabled }}
             genericOpenId:
               clientId: "berg"
               issuer: "https://idp.{{ .Values.domains.cluster }}/application/o/berg/"
@@ -105,6 +132,7 @@ spec:
               #  player: berg-players
               #  admin: berg-admins
               #  author: berg-authors
+            {{ end }}
             discord:
               notificationGuildId: "0"
               notificationChannelId: "0"
@@ -114,8 +142,10 @@ spec:
               authorRoleId: {{ .Values.berg.discordAuth.authorRoleId | quote }}
               adminGuildId: {{ .Values.berg.discordAuth.adminGuildId | quote }}
               adminRoleId: {{ .Values.berg.discordAuth.adminRoleId | quote }}
+            {{ if .Values.berg.oidc.enabled }}
             redirectUris:
-              - "https://{{ .Values.domains.berg | default .Values.domains.cluster }}/frontend/oidc-callback"
+            {{- $redirectUris | toYaml | nindent 14 }}
+            {{ end }}
             ctf:
               eventName: {{ .Values.ctf.name | quote }}
               eventOrganiser: {{ .Values.ctf.organiser | quote }}
@@ -123,7 +153,7 @@ spec:
               challengeDomain: "challs.{{ .Values.domains.cluster }}"
               start: {{ .Values.berg.ctf.start }}
               end: {{ .Values.berg.ctf.end }}
-              teams: false
+              teams: {{ .Values.berg.ctf.teams }}
               allowAnonymousAccess: {{ .Values.berg.anonymousAccess }}
               playerAttributes:
                 - name: author
@@ -139,7 +169,9 @@ spec:
               grpc:
                 metricsEndpoint: "http://vector-berg.infra-monitoring.svc.cluster.local:4317"
                 loggingEndpoint: "http://vector-berg.infra-monitoring.svc.cluster.local:4317"
+                {{- if .Values.observability.tempo.enabled }}
                 tracingEndpoint: "http://vector-berg.infra-monitoring.svc.cluster.local:4317"
+                {{- end }}
             {{- end }}
       chart: berg
   destination:

@@ -21,7 +21,7 @@ spec:
   sources:
     - repoURL: https://charts.goauthentik.io
       chart: authentik
-      targetRevision: 2025.10.2
+      targetRevision: 2026.8.7
       helm:
         valuesObject:
           global:
@@ -79,8 +79,8 @@ spec:
               enabled: false
             email:
               # TODO: abstract email configuration
-              host: "email-smtp.us-east-1.amazonaws.com"
-              port: 2587
+              host: "a546uy3i2itu.fips.wmjb.mail-manager-smtp.amazonaws.com"
+              port: 587
               use_tls: true
               use_ssl: false
               from: {{ .Values.authentik.fromEmail | quote }}
@@ -134,5 +134,5 @@ spec:
           postgresql:
             enabled: false
     - repoURL: {{ .Values.infra.repo }}
-      path: {{ .Values.infra.path}}/authentik-extra
+      path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "authentik-extra") | quote }}
 {{- end }}

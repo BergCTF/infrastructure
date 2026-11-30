@@ -34,7 +34,12 @@ spec:
       certificateRefs:
       - group: ""
         kind: Secret
-        name: berg-gateway-tls
+        name: {{ .Values.gateway.tlsSecretName }}
+      {{ range .Values.gateway.additionalTlsSecrets }}
+      - group: ""
+        kind: Secret
+        name: {{ . | quote }}
+      {{ end }}
       mode: Terminate
   - allowedRoutes:
       namespaces:
@@ -46,7 +51,7 @@ spec:
       certificateRefs:
       - group: ""
         kind: Secret
-        name: berg-gateway-tls
+        name: {{ .Values.gateway.tlsSecretName }}
       mode: Terminate
   - allowedRoutes:
       namespaces:
@@ -58,7 +63,7 @@ spec:
       certificateRefs:
       - group: ""
         kind: Secret
-        name: berg-gateway-tls
+        name: {{ .Values.gateway.tlsSecretName }}
       mode: Terminate
 ---
 apiVersion: gateway.kgateway.dev/v1alpha1
@@ -68,6 +73,8 @@ metadata:
   namespace: berg
 spec:
   kube:
+    deployment:
+      replicas: {{ .Values.gateway.replicas }}
     service:
       type: LoadBalancer
       {{- if .Values.gateway.hetzner.enabled }}
@@ -94,9 +101,43 @@ spec:
       {{- if .Values.gateway.hetzner.enabled }}
       useRemoteAddress: true
       {{- end }}
+      accessLog:
+        - fileSink:
+            path: /dev/stdout
+            jsonFormat:
+              start_time: "%START_TIME%"
+              method: "%REQ(:METHOD)%"
+              path: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%"
+              protocol: "%PROTOCOL%"
+              response_code: "%RESPONSE_CODE%"
+              response_flags: "%RESPONSE_FLAGS%"
+              response_code_details: "%RESPONSE_CODE_DETAILS%"
+              bytes_received: "%BYTES_RECEIVED%"
+              bytes_sent: "%BYTES_SENT%"
+              duration_ms: "%DURATION%"
+              upstream_service_time_ms: "%RESP(X-ENVOY-UPSTREAM-SERVICE-TIME)%"
+              x_forwarded_for: "%REQ(X-FORWARDED-FOR)%"
+              user_agent: "%REQ(USER-AGENT)%"
+              request_id: "%REQ(X-REQUEST-ID)%"
+              authority: "%REQ(:AUTHORITY)%"
+              upstream_host: "%UPSTREAM_HOST%"
+              upstream_cluster: "%UPSTREAM_CLUSTER%"
       upgradeConfig:
         enabledUpgrades:
           - websocket
+    tcpSettings:
+      accessLog:
+        - fileSink:
+            path: /dev/stdout
+            jsonFormat:
+              start_time: "%START_TIME%"
+              downstream_remote_address: "%DOWNSTREAM_REMOTE_ADDRESS%"
+              downstream_local_address: "%DOWNSTREAM_LOCAL_ADDRESS%"
+              bytes_received: "%BYTES_RECEIVED%"
+              bytes_sent: "%BYTES_SENT%"
+              duration_ms: "%DURATION%"
+              upstream_host: "%UPSTREAM_HOST%"
+              upstream_cluster: "%UPSTREAM_CLUSTER%"
   targetRefs:
     - group: gateway.networking.k8s.io
       kind: Gateway

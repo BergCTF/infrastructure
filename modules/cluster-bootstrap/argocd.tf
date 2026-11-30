@@ -25,7 +25,7 @@ resource "helm_release" "infra_argocd" {
   repository = "https://argoproj.github.io/argo-helm"
   chart      = "argo-cd"
   namespace  = kubernetes_namespace_v1.infra_argocd.metadata[0].name
-  version    = "10.18.3"
+  version    = "10.20.0"
 
   # install crds via talos
   skip_crds = true
@@ -94,8 +94,8 @@ resource "kubernetes_secret_v1" "argocd_infra_repo" {
   data = merge({
     type = "git"
     url  = var.infra_repo
-    }, var.infra_repo_deploy_key == null ? {} : {
-    sshPrivateKey = var.infra_repo_deploy_key
+    }, local.effective_infra_repo_deploy_key == null ? {} : {
+    sshPrivateKey = local.effective_infra_repo_deploy_key
   })
 
   type = "Opaque"
@@ -114,8 +114,8 @@ resource "kubernetes_secret_v1" "argocd_challenge_repo" {
   data = merge({
     type = "git"
     url  = var.challenge_repo
-    }, var.challenge_repo_deploy_key == null ? {} : {
-    sshPrivateKey = var.challenge_repo_deploy_key
+    }, local.effective_challenge_repo_deploy_key == null ? {} : {
+    sshPrivateKey = local.effective_challenge_repo_deploy_key
   })
 
   type = "Opaque"

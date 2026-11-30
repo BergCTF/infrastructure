@@ -18,7 +18,7 @@ spec:
   source:
     repoURL: https://charts.adfinis.com
     chart: misc-apps
-    targetRevision: 0.61.0
+    targetRevision: 0.84.0
     helm:
       valuesObject:
         fullnameOverride: infra
@@ -45,7 +45,7 @@ spec:
                   namespace: infra-argocd
                   server: https://kubernetes.default.svc
                 source:
-                  path: {{ .Values.infra.path }}/namespaces
+                  path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "namespaces") | quote }}
                   repoURL: {{ .Values.infra.repo }}
                   targetRevision: HEAD
                 syncPolicy:
@@ -61,7 +61,7 @@ spec:
                   namespace: infra-argocd
                   server: https://kubernetes.default.svc
                 source:
-                  path: {{ .Values.infra.path }}/custom-apps
+                  path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "custom-apps") | quote }}
                   repoURL: {{ .Values.infra.repo }}
                   targetRevision: HEAD
                 syncPolicy:
@@ -76,11 +76,12 @@ spec:
                   namespace: infra-argocd
                   server: https://kubernetes.default.svc
                 source:
-                  path: {{ .Values.infra.path }}/databases
+                  path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "databases") | quote }}
                   repoURL: {{ .Values.infra.repo }}
                   targetRevision: HEAD
                 syncPolicy:
                   automated: {}
+              {{- if .Values.certManager.enabled }}
               certificates:
                 namespace: infra-argocd
                 project: certificates
@@ -92,7 +93,24 @@ spec:
                   namespace: infra-argocd
                   server: https://kubernetes.default.svc
                 source:
-                  path: {{ .Values.infra.path }}/certificates
+                  path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "certificates") | quote }}
+                  repoURL: {{ .Values.infra.repo }}
+                  targetRevision: HEAD
+                syncPolicy:
+                  automated: {}
+              {{- end }}
+              extra:
+                namespace: infra-argocd
+                project: extra
+                additionalLabels:
+                  app.kubernetes.io/component: extra
+                  app.kubernetes.io/name: helm-infra-argocd
+                  app.kubernetes.io/managed-by: helm-infra-argocd
+                destination:
+                  namespace: infra-argocd
+                  server: https://kubernetes.default.svc
+                source:
+                  path: extra
                   repoURL: {{ .Values.infra.repo }}
                   targetRevision: HEAD
                 syncPolicy:
@@ -110,7 +128,7 @@ spec:
                   namespace: infra-argocd
                   server: https://kubernetes.default.svc
                 source:
-                  path: {{ .Values.infra.path }}/gateways
+                  path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "gateways") | quote }}
                   repoURL: {{ .Values.infra.repo }}
                   targetRevision: HEAD
                 syncPolicy:
@@ -131,7 +149,7 @@ spec:
                   namespace: infra-argocd
                   server: https://kubernetes.default.svc
                 source:
-                  path: {{ .Values.infra.path }}/vector
+                  path: {{ include "cluster-template.infraPath" (dict "root" .Values.infra.path "path" "vector") | quote }}
                   repoURL: {{ .Values.infra.repo }}
                   targetRevision: HEAD
                 syncPolicy:

@@ -5,6 +5,14 @@ configures and passes the `goauthentik/authentik` provider with the service URL
 and API token. Run this module after Authentik is reachable. The platform root module can
 wire this automatically using the credentials generated during bootstrap.
 
+Discord login checks guild membership using the fresh OAuth token and syncs
+only the configured role groups. Set `role_mappings` from Authentik group name
+to Discord role ID; for example, map `berg-admins` to the Discord administrator
+role to grant that existing Authentik superuser group. Set `internal_role_ids`
+to Discord role IDs that should promote users to Authentik's internal type.
+Internal status is only promoted by this mapping and is not removed if a role
+is later lost.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 

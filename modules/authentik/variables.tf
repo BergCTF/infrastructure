@@ -42,10 +42,12 @@ variable "bootstrap" {
         enabled = optional(bool, true)
         # required for role mappings
         guild_id = optional(string)
-        # arbitrary group -> discord role id mappings
-        role_mappings = optional(map(string), {})
-        client_id     = optional(string)
-        client_secret = optional(string)
+        # Authentik group name -> Discord role ID mappings. Mapping berg-admins
+        # grants the existing Authentik superuser group.
+        role_mappings     = optional(map(string), {})
+        internal_role_ids = optional(set(string), [])
+        client_id         = optional(string)
+        client_secret     = optional(string)
       }), {})
       # enable password authentication
       password = optional(object({

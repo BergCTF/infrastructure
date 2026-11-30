@@ -1,0 +1,133 @@
+{{- if .Values.berg.enabled }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: infra-cdi
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kvm-cdi-spec
+  namespace: infra-cdi
+data:
+  nfits.json: |
+    {"cdiVersion":"0.5.0","containerEdits":{"deviceNodes":[],"hooks":[],"mounts":[]},"devices":[{"containerEdits":{"deviceNodes":[{"path":"/dev/kvm"}],"hooks":[]},"name":"kvm"}],"kind":"nfits.de/devices"}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kvm-device-plugin
+  namespace: infra-cdi
+  labels:
+    app.kubernetes.io/name: kvm-device-plugin
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kvm-device-plugin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kvm-device-plugin
+    spec:
+      nodeSelector:
+        bergctf.io/kvm: "true"
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: kvm
+          effect: NoSchedule
+      initContainers:
+        - name: install-cdi-spec
+          image: busybox:1.37.0
+          command: ["sh", "-c", "cp /etc/cdi/nfits.json /host-cdi/nfits.json"]
+          volumeMounts:
+            - name: cdi-spec
+              mountPath: /etc/cdi/nfits.json
+              subPath: nfits.json
+              readOnly: true
+            - name: host-cdi
+              mountPath: /host-cdi
+      containers:
+        - name: generic-cdi-plugin
+          image: ghcr.io/olfillasodikno/generic-cdi-plugin:main
+          imagePullPolicy: Always
+          command: ["/generic-cdi-plugin", "/etc/cdi/nfits.json"]
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: kubelet
+              mountPath: /var/lib/kubelet
+            - name: cdi-spec
+              mountPath: /etc/cdi/nfits.json
+              subPath: nfits.json
+              readOnly: true
+      volumes:
+        - name: kubelet
+          hostPath:
+            path: /var/lib/kubelet
+            type: Directory
+        - name: cdi-spec
+          configMap:
+            name: kvm-cdi-spec
+            items:
+              - key: nfits.json
+                path: nfits.json
+        - name: host-cdi
+          hostPath:
+            path: /var/run/cdi
+            type: DirectoryOrCreate
+---
+apiVersion: admissionregistration.k8s.io/v1beta1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: berg-kvm-node-selector
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: requests-kvm-device
+      expression: >-
+        object.spec.containers.exists(container,
+          has(container.resources) &&
+          has(container.resources.requests) &&
+          'nfits.de/devices-kvm' in container.resources.requests)
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          has(object.spec.nodeSelector)
+            ? [JSONPatch{op: "add", path: "/spec/nodeSelector/bergctf.io~1kvm", value: "true"}]
+            : [JSONPatch{op: "add", path: "/spec/nodeSelector", value: {"bergctf.io/kvm": "true"}}]
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          has(object.spec.tolerations)
+            ? [JSONPatch{
+                op: "add",
+                path: "/spec/tolerations/-",
+                value: {"key": "dedicated", "operator": "Equal", "value": "kvm", "effect": "NoSchedule"}
+              }]
+            : [JSONPatch{
+                op: "add",
+                path: "/spec/tolerations",
+                value: [{"key": "dedicated", "operator": "Equal", "value": "kvm", "effect": "NoSchedule"}]
+              }]
+  reinvocationPolicy: Never
+---
+apiVersion: admissionregistration.k8s.io/v1beta1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: berg-kvm-node-selector
+spec:
+  policyName: berg-kvm-node-selector
+  matchResources:
+    namespaceSelector: {}
+{{- end }}

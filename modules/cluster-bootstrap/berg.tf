@@ -18,7 +18,15 @@ resource "kubernetes_secret_v1" "berg_pull_secret" {
     namespace = kubernetes_namespace_v1.berg.metadata[0].name
   }
   binary_data = {
-    ".dockerconfigjson" = var.berg.pull_secret
+    ".dockerconfigjson" = var.berg.pull_secret != null ? var.berg.pull_secret : base64encode(jsonencode({
+      auths = {
+        (var.berg_registry_server) = {
+          username = var.berg_registry_username
+          password = var.berg_registry_password
+          auth     = base64encode("${var.berg_registry_username}:${var.berg_registry_password}")
+        }
+      }
+    }))
   }
   type = "kubernetes.io/dockerconfigjson"
 }
@@ -37,7 +45,7 @@ resource "kubernetes_secret_v1" "berg_discord_client" {
 }
 
 resource "kubernetes_secret_v1" "berg_discord_bot_token" {
-  lifecycle { enabled = var.berg.enabled }
+  lifecycle { enabled = nonsensitive(var.berg.enabled && try(trimspace(var.discord_bot_token) != "", false)) }
   metadata {
     name      = "berg-discord-bot-token"
     namespace = kubernetes_namespace_v1.berg.metadata[0].name

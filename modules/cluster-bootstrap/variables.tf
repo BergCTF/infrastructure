@@ -5,7 +5,7 @@ variable "infra_repo" {
 
 variable "infra_repo_deploy_key" {
   type        = string
-  description = "Infrastructure repository SSH key. Optional for public HTTPS repositories."
+  description = "Optional SSH private key override for the infrastructure repository. An Ed25519 key is generated automatically for SSH URLs when omitted."
   default     = null
   sensitive   = true
 }
@@ -23,7 +23,7 @@ variable "challenge_repo" {
 
 variable "challenge_repo_deploy_key" {
   type        = string
-  description = "SSH private key for a private challenge repository."
+  description = "Optional SSH private key override for the challenge repository. An Ed25519 key is generated automatically for SSH URLs when omitted."
   default     = null
   sensitive   = true
 }
@@ -104,16 +104,52 @@ variable "berg" {
   default = {}
 }
 
+variable "berg_registry_username" {
+  type        = string
+  description = "Username for the Berg image registry."
+  default     = null
+  nullable    = true
+}
+
+variable "berg_registry_password" {
+  type        = string
+  description = "Sensitive password or access token for the Berg image registry."
+  default     = null
+  nullable    = true
+  sensitive   = true
+}
+
+variable "berg_registry_server" {
+  type        = string
+  description = "Registry server used to create the Berg image pull Secret."
+  default     = "ghcr.io"
+  nullable    = false
+}
+
 check "pull_secret_set" {
   assert {
-    condition     = !var.berg.enabled || var.berg.pull_secret != null
-    error_message = "Ensure pull_secret is set"
+    condition = nonsensitive(
+      !var.berg.enabled || var.berg.pull_secret != null ||
+      (var.berg_registry_username != null && var.berg_registry_password != null)
+    )
+    error_message = "Set berg.pull_secret or both berg_registry_username and berg_registry_password when Berg is enabled."
+  }
+}
+
+check "berg_registry_credentials_complete" {
+  assert {
+    condition = nonsensitive(
+      (var.berg_registry_username == null && var.berg_registry_password == null) ||
+      (try(trimspace(var.berg_registry_username) != "", false) &&
+      try(trimspace(var.berg_registry_password) != "", false))
+    )
+    error_message = "Set both berg_registry_username and berg_registry_password, or leave both unset."
   }
 }
 
 variable "authentik" {
   type = object({
-    enabled = optional(bool, false)
+    enabled = optional(bool, true)
     domain  = optional(string)
     backups = optional(object({
       enabled    = optional(bool, false)

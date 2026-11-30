@@ -4,7 +4,7 @@ description: cluster-template for berg ctf platform
 
 type: application
 
-version: 0.1.0
+version: 0.1.1
 
 # appVersion tracks the berg release targeted by this version of the chart.
-appVersion: "5.13.1"
+appVersion: "6.6.3"

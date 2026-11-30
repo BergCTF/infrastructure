@@ -1,4 +1,8 @@
 resource "kubernetes_namespace_v1" "infra_argocd" {
+  lifecycle {
+    ignore_changes = [metadata[0].annotations]
+  }
+
   metadata {
     name = "infra-argocd"
     labels = {
@@ -11,7 +15,10 @@ resource "kubernetes_namespace_v1" "infra_argocd" {
 }
 
 resource "kubernetes_namespace_v1" "infra_monitoring" {
-  lifecycle { enabled = var.monitoring.enabled }
+  lifecycle {
+    enabled        = var.monitoring.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "infra-monitoring"
     labels = {
@@ -25,7 +32,10 @@ resource "kubernetes_namespace_v1" "infra_monitoring" {
 }
 
 resource "kubernetes_namespace_v1" "infra_authentik" {
-  lifecycle { enabled = var.authentik.enabled }
+  lifecycle {
+    enabled        = var.authentik.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "infra-authentik"
     labels = {
@@ -38,7 +48,10 @@ resource "kubernetes_namespace_v1" "infra_authentik" {
 }
 
 resource "kubernetes_namespace_v1" "berg" {
-  lifecycle { enabled = var.berg.enabled }
+  lifecycle {
+    enabled        = var.berg.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "berg"
     labels = {
@@ -51,7 +64,10 @@ resource "kubernetes_namespace_v1" "berg" {
 }
 
 resource "kubernetes_namespace_v1" "infra_logging" {
-  lifecycle { enabled = var.monitoring.enabled }
+  lifecycle {
+    enabled        = var.monitoring.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "infra-logging"
     labels = {
@@ -65,7 +81,10 @@ resource "kubernetes_namespace_v1" "infra_logging" {
 }
 
 resource "kubernetes_namespace_v1" "infra_cert_manager" {
-  lifecycle { enabled = var.cert_manager.enabled }
+  lifecycle {
+    enabled        = var.cert_manager.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "infra-cert-manager"
     labels = {
@@ -77,7 +96,10 @@ resource "kubernetes_namespace_v1" "infra_cert_manager" {
 }
 
 resource "kubernetes_namespace_v1" "infra_external_dns" {
-  lifecycle { enabled = var.external_dns.enabled }
+  lifecycle {
+    enabled        = var.external_dns.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "infra-external-dns"
     labels = {
@@ -89,7 +111,10 @@ resource "kubernetes_namespace_v1" "infra_external_dns" {
 }
 
 resource "kubernetes_namespace_v1" "infra_tracing" {
-  lifecycle { enabled = var.monitoring.enabled }
+  lifecycle {
+    enabled        = var.monitoring.enabled
+    ignore_changes = [metadata[0].annotations]
+  }
   metadata {
     name = "infra-tracing"
     labels = {

@@ -1,162 +1,132 @@
+locals {
+  discord_role_groups = {
+    for group, role_id in try(var.bootstrap.authentication.discord.role_mappings, {}) :
+    group => role_id
+  }
+
+  discord_mapping_config = {
+    guild_id          = var.bootstrap.authentication.discord.guild_id
+    role_groups       = local.discord_role_groups
+    internal_role_ids = sort(tolist(try(var.bootstrap.authentication.discord.internal_role_ids, [])))
+  }
+}
+
+resource "authentik_property_mapping_source_oauth" "discord" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  name = "Discord guild and role mapping"
+  expression = templatefile("${path.module}/templates/discord-mapping.py.tftpl", {
+    config_json = jsonencode(local.discord_mapping_config)
+  })
+}
+
+resource "authentik_flow" "discord_authentication" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  name        = "Discord authentication"
+  title       = "Continue with Discord"
+  slug        = "discord-authentication"
+  designation = "authentication"
+  # OAuth callbacks do not carry Authentik's internal "is_redirected" marker.
+  authentication     = "none"
+  policy_engine_mode = "all"
+}
+
+resource "authentik_flow" "discord_enrollment" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  name               = "Discord enrollment"
+  title              = "Continue with Discord"
+  slug               = "discord-enrollment"
+  designation        = "enrollment"
+  authentication     = "none"
+  policy_engine_mode = "all"
+}
+
+resource "authentik_policy_expression" "discord_admission" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  name       = "Discord guild admission"
+  expression = file("${path.module}/templates/discord-admission.py")
+}
+
+resource "authentik_policy_binding" "discord_admission" {
+  for_each = var.bootstrap.authentication.discord.enabled ? {
+    authentication = authentik_flow.discord_authentication
+    enrollment     = authentik_flow.discord_enrollment
+  } : {}
+
+  target         = each.value.uuid
+  policy         = authentik_policy_expression.discord_admission.id
+  order          = 0
+  timeout        = 10
+  failure_result = false
+}
+
+resource "authentik_stage_user_write" "discord_enrollment" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  name                     = "Discord enrollment user creation"
+  user_creation_mode       = "create_when_required"
+  create_users_as_inactive = false
+  user_type                = "external"
+}
+
+resource "authentik_stage_user_login" "discord" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  name = "Discord source login"
+}
+
+resource "authentik_flow_stage_binding" "discord_enrollment" {
+  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
+  target = authentik_flow.discord_enrollment.uuid
+  stage  = authentik_stage_user_write.discord_enrollment.id
+  order  = 10
+}
+
+resource "authentik_flow_stage_binding" "discord_login" {
+  for_each = var.bootstrap.authentication.discord.enabled ? {
+    authentication = authentik_flow.discord_authentication
+    enrollment     = authentik_flow.discord_enrollment
+  } : {}
+
+  target = each.value.uuid
+  stage  = authentik_stage_user_login.discord.id
+  order  = 100
+}
+
 resource "authentik_source_oauth" "discord" {
-  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
-  name              = "Discord"
-  slug              = "discord"
-  consumer_key      = var.bootstrap.authentication.discord.client_id
-  consumer_secret   = var.bootstrap.authentication.discord.client_secret
-  additional_scopes = "guilds guilds.members.read"
-
+  name                = "Discord"
+  slug                = "discord"
   provider_type       = "discord"
-  authentication_flow = data.authentik_flow.default_source_authentication.id
-  enrollment_flow     = data.authentik_flow.default_enrollment_flow.id
-}
+  consumer_key        = var.bootstrap.authentication.discord.client_id
+  consumer_secret     = var.bootstrap.authentication.discord.client_secret
+  additional_scopes   = "guilds guilds.members.read"
+  authentication_flow = authentik_flow.discord_authentication.uuid
+  enrollment_flow     = authentik_flow.discord_enrollment.uuid
+  property_mappings   = [authentik_property_mapping_source_oauth.discord.id]
+  group_matching_mode = "name_link"
+  user_matching_mode  = "identifier"
+  promoted            = true
 
-resource "authentik_policy_expression" "discord_role_mapping_enrollment" {
-  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
-  name       = "discord-enrollment-role-mapping"
-  expression = <<-EOF
-from authentik.core.models import Group
-GUILD_API_URL = "https://discord.com/api/users/@me/guilds/{guild_id}/member"
+  lifecycle {
+    enabled = var.bootstrap.authentication.discord.enabled
+    precondition {
+      condition     = try(can(regex("^[0-9]+$", var.bootstrap.authentication.discord.guild_id)), false)
+      error_message = "Discord login requires a numeric guild_id."
+    }
+    precondition {
+      condition     = length(var.bootstrap.authentication.discord.role_mappings) == 0 || alltrue([for role_id in values(var.bootstrap.authentication.discord.role_mappings) : can(regex("^[0-9]+$", role_id))])
+      error_message = "Discord role IDs must be numeric strings."
+    }
+    precondition {
+      condition     = length(setsubtract(toset(keys(var.bootstrap.authentication.discord.role_mappings)), toset(keys(var.bootstrap.groups)))) == 0
+      error_message = "Discord role mappings must target groups configured in bootstrap.groups."
+    }
+    precondition {
+      condition     = alltrue([for role_id in try(var.bootstrap.authentication.discord.internal_role_ids, []) : can(regex("^[0-9]+$", role_id))])
+      error_message = "Discord internal role IDs must be numeric strings."
+    }
+  }
 
-### CONFIG ###
-guild_id = "${var.bootstrap.authentication.discord.guild_id}"  # Discord guild ID for SSO federation
-##############
-
-# Ensure flow is only run during OAuth logins via Discord
-if "source" not in context:
-    return True
-if context["source"].provider_type != "discord":
-    return True
-
-# Get the user-source connection object from the context, and get the access token
-connection = context.get("goauthentik.io/sources/connection")
-if not connection:
-    return False
-access_token = connection.access_token
-
-guild_member_request = requests.get(
-    GUILD_API_URL.format(guild_id=guild_id),
-    headers={
-        "Authorization": f"Bearer {access_token}",
-    },
-)
-guild_member_info = guild_member_request.json()
-
-# Ensure we are not being ratelimited
-if guild_member_request.status_code == 429:
-    ak_message(f"Discord is throttling this connection. Retry in {int(guild_member_info['retry_after'])}s")
-    return False
-
-# Ensure user is a member of the guild
-if "code" in guild_member_info:
-    if guild_member_info["code"] == 10004:
-        ak_message("User is not a member of the guild")
-    else:
-        ak_create_event("discord_error", source=context["source"], code=guild_member_info["code"])
-        ak_message("Discord API error, try again later.")
-    return False
-
-# Get all discord_groups
-discord_groups = Group.objects.filter(attributes__discord_role_id__isnull=False)
-
-# Filter matching roles based on guild_member_info['roles']
-user_groups_discord_updated = discord_groups.filter(attributes__discord_role_id__in=guild_member_info["roles"])
-
-# Set matchin_roles in flow context
-request.context["flow_plan"].context["groups"] = user_groups_discord_updated
-
-# Create event with roles added
-ak_create_event(
-    "discord_role_sync",
-    user_discord_roles_added=", ".join(str(group) for group in user_groups_discord_updated),
-)
-
-return True
-               EOF
-}
-
-resource "authentik_policy_expression" "discord_role_mapping_authentication" {
-  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
-  name       = "discord-authentication-role-mapping"
-  expression = <<-EOF
-from authentik.core.models import Group
-GUILD_API_URL = "https://discord.com/api/users/@me/guilds/{guild_id}/member"
-
-### CONFIG ###
-guild_id = "${var.bootstrap.authentication.discord.guild_id}"  # Discord guild ID for SSO federation
-##############
-
-# Ensure flow is only run during OAuth logins via Discord
-if "source" not in context:
-    return True
-if context["source"].provider_type != "discord":
-    return True
-
-# Get the user-source connection object from the context, and get the access token
-connection = context.get("goauthentik.io/sources/connection")
-if not connection:
-    return False
-access_token = connection.access_token
-
-guild_member_request = requests.get(
-    GUILD_API_URL.format(guild_id=guild_id),
-    headers={
-        "Authorization": f"Bearer {access_token}"
-    },
-)
-guild_member_info = guild_member_request.json()
-
-# Ensure we are not being ratelimited
-if guild_member_request.status_code == 429:
-    ak_message(f"Discord is throttling this connection. Retry in {int(guild_member_info['retry_after'])}s")
-    return False
-
-# Ensure user is a member of the guild
-if "code" in guild_member_info:
-    if guild_member_info["code"] == 10004:
-        ak_message("User is not a member of the guild")
-    else:
-        ak_create_event("discord_error", source=context["source"], code=guild_member_info["code"])
-        ak_message("Discord API error, try again later.")
-    return False
-
-# Get all discord_groups
-discord_groups = Group.objects.filter(attributes__discord_role_id__isnull=False)
-
-# Split user groups into discord groups and non discord groups
-user_groups_non_discord = request.user.ak_groups.exclude(pk__in=discord_groups.values_list("pk", flat=True))
-user_groups_discord = list(request.user.ak_groups.filter(pk__in=discord_groups.values_list("pk", flat=True)))
-
-# Filter matching roles based on guild_member_info['roles']
-user_groups_discord_updated = discord_groups.filter(attributes__discord_role_id__in=guild_member_info["roles"])
-
-# Combine user_groups_non_discord and matching_roles
-user_groups_updated = user_groups_non_discord.union(user_groups_discord_updated)
-
-# Update user's groups
-request.user.ak_groups.set(user_groups_updated)
-
-# Create event with roles changed
-ak_create_event(
-    "discord_role_sync",
-    user_discord_roles_before=", ".join(str(group) for group in user_groups_discord),
-    user_discord_roles_after=", ".join(str(group) for group in user_groups_discord_updated),
-)
-
-return True
-EOF
-}
-
-resource "authentik_policy_binding" "discord_role_mapping_enrollment" {
-  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
-  policy = authentik_policy_expression.discord_role_mapping_enrollment.id
-  target = data.authentik_flow.default_enrollment_flow.id
-  order  = 0
-}
-
-resource "authentik_policy_binding" "discord_role_mapping_authentication" {
-  lifecycle { enabled = var.bootstrap.authentication.discord.enabled }
-  policy = authentik_policy_expression.discord_role_mapping_authentication.id
-  target = data.authentik_flow.default_source_authentication.id
-  order  = 0
+  depends_on = [
+    authentik_policy_binding.discord_admission,
+    authentik_flow_stage_binding.discord_login,
+    authentik_flow_stage_binding.discord_enrollment,
+  ]
 }

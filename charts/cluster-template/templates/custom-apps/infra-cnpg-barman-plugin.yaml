@@ -1,0 +1,27 @@
+{{- if or .Values.berg.database.backups.enabled .Values.authentik.database.backups.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: infra-cnpg-barman-plugin
+  namespace: infra-argocd
+  labels:
+    app.kubernetes.io/name: helm-infra-argocd
+    app.kubernetes.io/component: infra-cnpg-barman-plugin
+    app.kubernetes.io/managed-by: helm-infra-argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: infra-cnpg
+  destination:
+    namespace: infra-cnpg
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated: {}
+    syncOptions:
+      - ServerSideApply=true
+  source:
+    repoURL: https://cloudnative-pg.github.io/charts
+    chart: plugin-barman-cloud
+    targetRevision: 0.9.0
+{{- end }}

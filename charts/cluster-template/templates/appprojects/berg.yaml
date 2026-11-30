@@ -21,8 +21,13 @@ spec:
       group: rbac.authorization.k8s.io
     - kind: ClusterRoleBinding
       group: rbac.authorization.k8s.io
+    - kind: ClusterPolicy
+      group: kyverno.io
+    - kind: RBACDefinition
+      group: rbacmanager.reactiveops.io
   sourceRepos:
-    - ghcr.io/norelect/charts
+    - ghcr.io/bergctf/charts
+    - https://github.com/BergCTF/challenge-instance-controller.git
     {{- if .Values.challenges.enabled }}
     - {{ .Values.challenges.repo }}
     {{- end }}

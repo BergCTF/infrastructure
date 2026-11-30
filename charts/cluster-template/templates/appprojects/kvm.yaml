@@ -1,0 +1,26 @@
+{{- if .Values.berg.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: kvm
+  namespace: infra-argocd
+  labels:
+    app.kubernetes.io/name: helm-infra-argocd
+    app.kubernetes.io/component: kvm
+    app.kubernetes.io/managed-by: helm-infra-argocd
+spec:
+  description: deploy KVM device support for bare-metal Berg nodes
+  sourceRepos:
+    - {{ .Values.infra.repo }}
+  destinations:
+    - namespace: infra-cdi
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: admissionregistration.k8s.io
+      kind: MutatingAdmissionPolicy
+    - group: admissionregistration.k8s.io
+      kind: MutatingAdmissionPolicyBinding
+{{- end }}

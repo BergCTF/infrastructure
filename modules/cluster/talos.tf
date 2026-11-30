@@ -21,9 +21,9 @@ module "talos" {
 
   talos_extra_remote_manifests = [
     # Add CRDs for ArgoCD
-    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.2/manifests/crds/application-crd.yaml",
-    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.2/manifests/crds/appproject-crd.yaml",
-    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.2/manifests/crds/applicationset-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/crds/application-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/crds/appproject-crd.yaml",
+    "https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.3/manifests/crds/applicationset-crd.yaml",
   ]
 
   # Allow access from anywhere.
@@ -62,7 +62,19 @@ module "talos" {
   }, var.cilium_helm_values)
 
   control_plane_nodepools = var.control_plane_pools
-  worker_nodepools        = var.worker_pools
+  # Talos 1.14 moved kube-apiserver settings into a standalone config document.
+  # Hcloud Kubernetes 6.x targets Kubernetes 1.35, where this beta API is opt-in.
+  control_plane_config_patches = [
+    {
+      apiVersion = "v1alpha1"
+      kind       = "KubeAPIServerConfig"
+      extraArgs = {
+        "feature-gates"  = "MutatingAdmissionPolicy=true"
+        "runtime-config" = "admissionregistration.k8s.io/v1beta1=true"
+      }
+    }
+  ]
+  worker_nodepools = var.worker_pools
 
   bare_metal_nodepools      = var.bare_metal_nodepools
   bare_metal_config_patches = var.bare_metal_config_patches

@@ -7,6 +7,10 @@ terraform {
       version = ">= 2025.10.1"
     }
 
+    tls = {
+      source = "hashicorp/tls"
+    }
+
     kubernetes = {
       source  = "hashicorp/kubernetes"
       version = ">= 3.0.0"
@@ -20,6 +24,22 @@ terraform {
 
 locals {
   authentik_domain = coalesce(var.authentik.domain, "idp.${var.cluster.domain}")
+  bare_metal_nodepools = [
+    for pool in var.cluster.bare_metal_nodepools : merge(pool, {
+      labels = merge(
+        try(pool.labels, {}),
+        var.berg.enabled ? {
+          "bergctf.io/kvm" = "true"
+          "kvm"            = "true"
+        } : {}
+      )
+    })
+  ]
+  cert_manager = merge(var.cert_manager, {
+    dns_resolver = merge(var.cert_manager.dns_resolver, {
+      enabled = var.cert_manager.dns_resolver.enabled && nonsensitive(try(trimspace(var.dns_api_token) != "", false))
+    })
+  })
 }
 
 module "cluster" {
@@ -36,7 +56,7 @@ module "cluster" {
   control_plane_pools = var.cluster.control_plane_pools
   worker_pools        = var.cluster.worker_pools
 
-  bare_metal_nodepools      = var.cluster.bare_metal_nodepools
+  bare_metal_nodepools      = local.bare_metal_nodepools
   bare_metal_config_patches = var.cluster.bare_metal_config_patches
   hcloud_vswitch_id         = var.cluster.hcloud_vswitch_id
   hcloud_robot_user         = var.hcloud_robot_user
@@ -74,11 +94,14 @@ module "cluster_bootstrap" {
   argocd_helm_values        = var.argocd_helm_values
   argocd_domain             = "argocd.${var.cluster.domain}"
 
-  berg         = var.berg
-  monitoring   = var.monitoring
-  authentik    = merge(var.authentik, { domain = local.authentik_domain })
-  cert_manager = var.cert_manager
-  external_dns = var.external_dns
+  berg                   = var.berg
+  berg_registry_username = var.berg_registry_username
+  berg_registry_password = var.berg_registry_password
+  berg_registry_server   = var.berg_registry_server
+  monitoring             = var.monitoring
+  authentik              = merge(var.authentik, { domain = local.authentik_domain })
+  cert_manager           = local.cert_manager
+  external_dns           = var.external_dns
 
   dns_api_token = var.dns_api_token
 
@@ -92,7 +115,7 @@ module "cluster_bootstrap" {
 }
 
 provider "authentik" {
-  url   = var.authentik.enabled ? "https://${local.authentik_domain}" : null
+  url   = "https://${local.authentik_domain}"
   token = module.cluster_bootstrap.authentik_bootstrap_token
 }
 
@@ -174,11 +197,12 @@ module "authentik" {
     } : {})
     authentication = {
       discord = {
-        enabled       = var.authentik.authentication.discord.enabled
-        guild_id      = var.authentik.authentication.discord.guild_id
-        client_id     = var.authentik.authentication.discord.client_id
-        client_secret = var.authentik.authentication.discord.client_secret
-        role_mappings = var.authentik.authentication.discord.role_mappings
+        enabled           = var.authentik.authentication.discord.enabled
+        guild_id          = var.authentik.authentication.discord.guild_id
+        client_id         = var.authentik.authentication.discord.client_id
+        client_secret     = var.authentik.authentication.discord.client_secret
+        role_mappings     = var.authentik.authentication.discord.role_mappings
+        internal_role_ids = var.authentik.authentication.discord.internal_role_ids
       }
       password = {
         enabled = var.authentik.authentication.password.enabled
@@ -188,7 +212,9 @@ module "authentik" {
       enabled = var.authentik.authentication.password.enabled || var.authentik.smtp.enabled
     }
     captcha = {
-      enabled = var.authentik.authentication.password.enabled || var.authentik.captcha.enabled
+      enabled     = var.authentik.captcha.enabled == null ? var.authentik.authentication.password.enabled : var.authentik.captcha.enabled
+      public_key  = var.authentik_captcha_public_key == null ? "" : var.authentik_captcha_public_key
+      private_key = var.authentik_captcha_private_key == null ? "" : var.authentik_captcha_private_key
     }
   }
 }
